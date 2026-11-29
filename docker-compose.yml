@@ -1,0 +1,28 @@
+# DoKam server on a VPS: the app (payments, admin panel, website) behind
+# Caddy, which gets and renews the HTTPS certificate for DOMAIN by itself.
+# Set DOMAIN, ADMIN_PASSWORD, RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET as
+# environment variables of the project (never in this file).
+services:
+  app:
+    build: https://github.com/sainithintech/dokam-server.git#main
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      DATA_DIR: /data
+    volumes:
+      - dokam_data:/data # price, codes, payments: survives updates
+    restart: unless-stopped
+  caddy:
+    image: caddy:2
+    command: caddy reverse-proxy --from ${DOMAIN} --to app:8080
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+    depends_on: [app]
+    restart: unless-stopped
+volumes:
+  dokam_data: {}
+  caddy_data: {}

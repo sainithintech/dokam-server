@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DoKam: Record once. Get a Reel and a YouTube video.</title>
+<meta name="description" content="DoKam records one video and gives you a 9:16 Reel and a 16:9 YouTube video. Dual view, separate lenses, front + back camera, pro photo controls, teleprompter. In English, Hindi, Telugu, Tamil, Malayalam and Kannada.">
+<meta property="og:title" content="DoKam: Record once, post everywhere">
+<meta property="og:description" content="One recording gives you a Reel and a YouTube video. Made in India.">
+<meta property="og:image" content="/logo.svg">
+<meta name="theme-color" content="#0D0A09">
+<link rel="icon" href="/logo.svg">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Mukta:wght@700&display=swap" rel="stylesheet">
+<style>
+  @font-face { font-family: Inter; src: url(/fonts/Inter-Regular.ttf); font-weight: 400; font-display: swap; }
+  @font-face { font-family: Inter; src: url(/fonts/Inter-SemiBold.ttf); font-weight: 600; font-display: swap; }
+  @font-face { font-family: Inter; src: url(/fonts/Inter-Bold.ttf); font-weight: 700; font-display: swap; }
+  @font-face { font-family: Mukta; src: url(/fonts/Mukta-Bold.ttf); font-weight: 700; font-display: swap; }
+  :root { --bg: #0d0a09; --surface: #1a1412; --line: rgba(255,255,255,.1); --text: #f6efe9; --muted: #a89e97;
+    --brand: #ff6b35; --brand2: #e2431a; --amber: #ffc107; --glass: rgba(255,255,255,.06); }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); color-scheme: dark; scroll-behavior: smooth; }
+  body { margin: 0; color: var(--text); font: 16px/1.6 Inter, system-ui, sans-serif;
+    background: radial-gradient(900px 520px at 85% -5%, rgba(255,107,53,.22), transparent 60%),
+                radial-gradient(700px 420px at -10% 30%, rgba(255,193,7,.08), transparent 60%), var(--bg); }
+  a { color: inherit; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+  h1, h2, h3 { font-family: Mukta, Inter, sans-serif; line-height: 1.1; margin: 0; }
+  h1 { font-size: clamp(38px, 6vw, 66px); letter-spacing: -.01em; }
+  h2 { font-size: clamp(28px, 4vw, 42px); }
+  h3 { font-size: 20px; }
+  .muted { color: var(--muted); }
+  .glass { background: var(--glass); border: 1px solid var(--line); border-radius: 24px;
+    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+  nav { display: flex; align-items: center; justify-content: space-between; padding: 18px 0; }
+  .brand { display: flex; gap: 10px; align-items: center; font: 700 22px Mukta, sans-serif; text-decoration: none; }
+  .brand img { width: 36px; height: 36px; border-radius: 10px; }
+  nav .links a { text-decoration: none; color: var(--muted); margin-left: 22px; font-weight: 600; font-size: 15px; }
+  nav .links a:hover { color: var(--text); }
+  .hero { display: grid; grid-template-columns: 1.1fr .9fr; gap: 40px; align-items: center; padding: 48px 0 72px; }
+  .hero p.lead { font-size: 20px; color: #d9cfc8; max-width: 560px; margin: 18px 0 28px; }
+  .tag { display: inline-block; padding: 6px 12px; border-radius: 99px; background: rgba(255,107,53,.14);
+    color: #ffb08f; font-weight: 600; font-size: 14px; margin-bottom: 16px; }
+  .stores { display: flex; gap: 12px; flex-wrap: wrap; }
+  .store { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-radius: 16px; text-decoration: none;
+    background: #fff; color: #111; min-width: 200px; transition: transform .15s; }
+  .store:hover { transform: translateY(-2px); }
+  .store svg { width: 28px; height: 28px; flex: none; }
+  .store small { display: block; font-size: 11px; opacity: .7; line-height: 1.2; }
+  .store b { display: block; font-size: 18px; line-height: 1.2; }
+  .store.soon { background: var(--glass); color: var(--text); border: 1px solid var(--line); pointer-events: none; }
+  .note { font-size: 13px; color: var(--muted); margin-top: 12px; }
+  /* Phone mock-up of Dual view */
+  .phone { width: min(320px, 80vw); aspect-ratio: 9/19.5; margin: 0 auto; border-radius: 44px; padding: 12px;
+    background: linear-gradient(160deg, #2b2320, #0b0807); border: 1px solid rgba(255,255,255,.14);
+    box-shadow: 0 40px 90px rgba(0,0,0,.55), 0 0 0 6px rgba(255,255,255,.03); }
+  .screen { height: 100%; border-radius: 34px; background: #000; overflow: hidden; display: flex; flex-direction: column;
+    gap: 8px; padding: 34px 10px 12px; position: relative; }
+  .cut { border-radius: 12px; position: relative; overflow: hidden;
+    background: linear-gradient(135deg, #2c7a7b 0%, #1d4e5f 45%, #f4a261 46%, #e76f51 100%); }
+  .cut::after { content: ''; position: absolute; inset: 0; background:
+    radial-gradient(circle at 62% 42%, rgba(255,240,220,.9) 0 7%, transparent 8%),
+    radial-gradient(ellipse at 62% 70%, rgba(20,12,8,.75) 0 18%, transparent 19%); }
+  .cut span { position: absolute; left: 6px; bottom: 6px; z-index: 1; font-size: 10px; font-weight: 700;
+    background: rgba(0,0,0,.55); padding: 1px 6px; border-radius: 4px; }
+  .yt { aspect-ratio: 16/9; } .yt span { color: var(--amber); }
+  .reel { aspect-ratio: 9/16; width: 52%; align-self: center; }
+  .bar { margin-top: auto; display: flex; justify-content: space-around; align-items: center; padding: 8px;
+    border-radius: 40px; background: rgba(255,255,255,.08); }
+  .rec { width: 46px; height: 46px; border-radius: 50%; background: radial-gradient(circle, var(--brand) 60%, transparent 62%);
+    border: 3px solid #fff; }
+  .dot { width: 26px; height: 26px; border-radius: 50%; background: rgba(255,255,255,.12); }
+  section { padding: 64px 0; }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin-top: 28px; }
+  .card { padding: 22px; }
+  .card .ic { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; margin-bottom: 14px;
+    background: linear-gradient(135deg, var(--brand), var(--brand2)); font-size: 22px; }
+  .card p { margin: 8px 0 0; color: var(--muted); font-size: 15px; }
+  .steps { counter-reset: s; }
+  .steps .card::before { counter-increment: s; content: counter(s); display: grid; place-items: center; width: 34px;
+    height: 34px; border-radius: 50%; background: var(--amber); color: #1a1206; font-weight: 700; margin-bottom: 12px; }
+  .plans { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); margin-top: 28px; }
+  .plan { padding: 26px; } .plan.pro { border-color: rgba(255,107,53,.6); box-shadow: 0 0 40px rgba(255,107,53,.12); }
+  .price { font: 700 44px Mukta, sans-serif; margin: 10px 0; } .price small { font: 400 15px Inter, sans-serif; color: var(--muted); }
+  .plan ul { padding-left: 18px; margin: 12px 0 0; } .plan li { margin: 6px 0; }
+  details { padding: 16px 20px; margin-top: 10px; } summary { cursor: pointer; font-weight: 600; }
+  details p { color: var(--muted); margin: 10px 0 0; }
+  .langs { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+  .langs span { padding: 8px 14px; border-radius: 99px; border: 1px solid var(--line); background: var(--glass); font-weight: 600; }
+  footer { border-top: 1px solid var(--line); padding: 36px 0 48px; color: var(--muted); font-size: 14px; }
+  footer .cols { display: flex; flex-wrap: wrap; gap: 28px; justify-content: space-between; }
+  footer a { color: var(--muted); text-decoration: none; margin-right: 16px; } footer a:hover { color: var(--text); }
+  @media (max-width: 860px) {
+    .hero { grid-template-columns: 1fr; padding-top: 24px; text-align: center; }
+    .hero p.lead { margin-left: auto; margin-right: auto; } .stores { justify-content: center; }
+    nav .links { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <a class="brand" href="/"><img src="/logo.svg" alt="">DoKam</a>
+    <div class="links"><a href="#features">Features</a><a href="#pro">Pro</a><a href="#faq">FAQ</a><a href="#download">Download</a></div>
+  </nav>
+
+  <header class="hero">
+    <div>
+      <span class="tag">Made in India · for creators</span>
+      <h1>Record once.<br>Get a Reel <span style="color:var(--brand)">and</span> a YouTube video.</h1>
+      <p class="lead">DoKam shows your 9:16 Reel and your 16:9 YouTube frame live while you shoot, then saves both from a single recording. No editing, no second take.</p>
+      <div class="stores" id="download">
+        <a class="store" id="play" href="#" rel="noopener">
+          <svg viewBox="0 0 24 24"><path fill="#34A853" d="M3.6 1.8 13.8 12 3.6 22.2c-.4-.2-.6-.6-.6-1.1V2.9c0-.5.2-.9.6-1.1z"/><path fill="#FBBC04" d="m17.3 8.5-3.5 3.5 3.5 3.5 3.9-2.2c1.1-.6 1.1-2.1 0-2.7z"/><path fill="#4285F4" d="M3.6 22.2 13.8 12l3.5 3.5L5 22.5c-.5.3-1 .2-1.4-.3z"/><path fill="#EA4335" d="M3.6 1.8c.4-.5.9-.6 1.4-.3l12.3 7-3.5 3.5z"/></svg>
+          <span><small>GET IT ON</small><b>Google Play</b></span></a>
+        <a class="store" id="appstore" href="#" rel="noopener">
+          <svg viewBox="0 0 24 24"><path fill="currentColor" d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.8 1.2 1.8 2.6 3.1 2.5 1.3-.1 1.7-.8 3.2-.8s1.9.8 3.2.8c1.3 0 2.2-1.2 3-2.4 1-1.4 1.3-2.7 1.4-2.8-.1 0-2.7-1-2.7-4.2zM13.9 4.9c.7-.8 1.2-2 1-3.1-1 0-2.2.7-2.9 1.5-.6.7-1.2 1.9-1 3 1.1.1 2.2-.6 2.9-1.4z"/></svg>
+          <span><small>DOWNLOAD ON THE</small><b>App Store</b></span></a>
+      </div>
+      <p class="note" id="storeNote"></p>
+    </div>
+    <div class="phone" aria-hidden="true">
+      <div class="screen">
+        <div class="cut yt"><span>YouTube 16:9</span></div>
+        <div class="cut reel"><span>Reel 9:16</span></div>
+        <div class="bar"><span class="dot"></span><span class="rec"></span><span class="dot"></span></div>
+      </div>
+    </div>
+  </header>
+</div>
+
+<section id="features"><div class="wrap">
+  <h2>Everything a creator needs, in one camera</h2>
+  <p class="muted">Built for Reels, Shorts, WhatsApp Status and YouTube.</p>
+  <div class="grid">
+    <div class="card glass"><div class="ic">▣</div><h3>Dual view</h3><p>See your YouTube 16:9 and Reel 9:16 live, one above the other. Stay inside both while you talk.</p></div>
+    <div class="card glass"><div class="ic">◎</div><h3>A lens for each video</h3><p>Wide 0.6× for YouTube and 1× for your Reel, from the same recording. Every lens on your phone, with megapixels and focal length.</p></div>
+    <div class="card glass"><div class="ic">⇆</div><h3>Front + back together</h3><p>Record your face and what you see at the same time, picture in picture, on phones that support it.</p></div>
+    <div class="card glass"><div class="ic">▭</div><h3>Portrait or landscape</h3><p>Single mode records a normal video: portrait for Shorts, or true landscape for long YouTube videos.</p></div>
+    <div class="card glass"><div class="ic">◐</div><h3>Pro photo mode</h3><p>Manual ISO, shutter, focus, white balance and tone. RAW, burst, bracketing, histogram and level.</p></div>
+    <div class="card glass"><div class="ic">☰</div><h3>Teleprompter</h3><p>Your script scrolls over the camera, at your speed and size, so you never look away.</p></div>
+    <div class="card glass"><div class="ic">◆</div><h3>4K, 60 fps, HDR and Log</h3><p>Shoot sharper and smoother. 25 and 50 fps avoid flicker under Indian 50 Hz lights.</p></div>
+    <div class="card glass"><div class="ic">✦</div><h3>Light and cool</h3><p>Smooth on budget phones. DoKam rests the camera when idle and steps down when the phone gets warm.</p></div>
+  </div>
+  <div class="langs"><span>English</span><span>हिन्दी</span><span>తెలుగు</span><span>தமிழ்</span><span>മലയാളം</span><span>ಕನ್ನಡ</span></div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>How it works</h2>
+  <div class="grid steps">
+    <div class="card glass"><h3>Frame it</h3><p class="muted">Dual view shows both shapes. Pick a lens for each if you like.</p></div>
+    <div class="card glass"><h3>Record once</h3><p class="muted">One take, with your script on screen if you need it.</p></div>
+    <div class="card glass"><h3>Post both</h3><p class="muted">DoKam saves the Reel and the YouTube video to your gallery, ready to share.</p></div>
+  </div>
+</div></section>
+
+<section id="pro"><div class="wrap">
+  <h2>Free to use. Pro once, forever.</h2>
+  <div class="plans">
+    <div class="plan glass"><h3>Free</h3><div class="price">₹0</div>
+      <ul><li>Dual, Single and Front/Back recording</li><li>Reel + YouTube from one recording</li><li>1080p at 24–30 fps</li><li>Photo mode, gallery, six languages</li></ul></div>
+    <div class="plan glass pro"><h3>DoKam Pro</h3><div class="price"><span id="price">₹49</span> <small>one time, no subscription</small></div>
+      <ul><li>4K and 50 / 60 fps</li><li>HEVC, HDR and Log video</li><li>Teleprompter</li><li>Manual ISO, shutter, focus and Kelvin</li><li>RAW, burst and bracketing</li><li>Every future Pro feature</li></ul></div>
+  </div>
+  <p class="note">Paid securely with UPI, cards, net banking or wallets. GST included.</p>
+</div></section>
+
+<section id="faq"><div class="wrap">
+  <h2>Questions</h2>
+  <details class="glass"><summary>Do I lose quality when DoKam makes two videos?</summary><p>Each video is cut from the same high-quality recording. Record in 4K (Pro) for the sharpest cuts.</p></details>
+  <details class="glass"><summary>Is Pro a subscription?</summary><p>No. You pay once and Pro is yours. Reinstalling or a new phone? Restore it with your payment ID.</p></details>
+  <details class="glass"><summary>Does DoKam upload my videos?</summary><p>No. Everything stays on your phone. DoKam has no account and no ads.</p></details>
+  <details class="glass"><summary>Which phones does it work on?</summary><p>Android 7 and newer. Front + back recording and some pro controls depend on what your phone's camera allows.</p></details>
+  <details class="glass"><summary>I have a code. Where do I use it?</summary><p>Open Pro in the app and tap "Have a code?". Access codes unlock Pro; promo codes lower the price.</p></details>
+</div></section>
+
+<footer><div class="wrap cols">
+  <div>
+    <b style="color:var(--text)">DoKam</b> by Reach Digital<br>
+    Sri Ram Nagar Colony, BN Reddy Nagar Colony, Hyderabad, Telangana 500070, India<br>
+    GSTIN 36EFSPK0478B1ZA · <a href="mailto:hello@reachdigital.in">hello@reachdigital.in</a>
+  </div>
+  <div>
+    <a href="/legal/terms.html">Terms</a><a href="/legal/privacy.html">Privacy</a><a href="/legal/refund.html">Refunds</a>
+    <a href="/legal/security.html">Security</a><a href="/legal/contact.html">Contact</a><br>
+    <span>© <span id="year">2026</span> Reach Digital</span>
+  </div>
+</div></footer>
+
+<script>
+  // Store links: fill these in once the listings are live.
+  const LINKS = {
+    play: 'https://play.google.com/store/apps/details?id=in.reachdigital.dokam',
+    appStore: '', // e.g. https://apps.apple.com/in/app/dokam/id0000000000
+  };
+  const play = document.getElementById('play'), ios = document.getElementById('appstore');
+  if (LINKS.play) play.href = LINKS.play; else play.classList.add('soon');
+  if (LINKS.appStore) ios.href = LINKS.appStore;
+  else { ios.classList.add('soon'); ios.querySelector('small').textContent = 'COMING SOON ON THE'; }
+  document.getElementById('year').textContent = new Date().getFullYear();
+  // Today's Pro price, as set in the admin panel.
+  fetch('/pro/config').then((r) => r.ok && r.json()).then((c) => {
+    if (c && c.price_label) document.getElementById('price').textContent = c.price_label;
+  }).catch(() => {});
+</script>
+</body>
+</html>

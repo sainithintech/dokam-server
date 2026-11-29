@@ -1,0 +1,198 @@
+"""DoKam admin data: price, promo codes, access codes, payments, activity.
+
+One SQLite file (DATA_DIR/dokam.db). Small, no extra service to run; put
+DATA_DIR on a persistent disk so codes and history survive redeploys.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import secrets
+import sqlite3
+import threading
+import time
+from pathlib import Path
+
+_lock = threading.Lock()
+_conn: sqlite3.Connection | None = None
+_path: str | None = None
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS config (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS promos (
+  code TEXT PRIMARY KEY, kind TEXT NOT NULL,          -- percent | flat
+  value INTEGER NOT NULL,                             -- percent, or paise off
+  max_uses INTEGER NOT NULL DEFAULT 0,                -- 0 = unlimited
+  used INTEGER NOT NULL DEFAULT 0,
+  expires_at INTEGER NOT NULL DEFAULT 0,              -- unix seconds, 0 = never
+  active INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS access_codes (
+  code TEXT PRIMARY KEY, note TEXT NOT NULL DEFAULT '',
+  max_uses INTEGER NOT NULL DEFAULT 1, used INTEGER NOT NULL DEFAULT 0,
+  expires_at INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS redemptions (
+  code TEXT NOT NULL, install_id TEXT NOT NULL, at INTEGER NOT NULL,
+  PRIMARY KEY (code, install_id));
+CREATE TABLE IF NOT EXISTS payments (
+  payment_id TEXT PRIMARY KEY, order_id TEXT NOT NULL, amount INTEGER NOT NULL,
+  promo TEXT NOT NULL DEFAULT '', install_id TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS activity (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, kind TEXT NOT NULL, detail TEXT NOT NULL);
+"""
+
+
+def db() -> sqlite3.Connection:
+    """The shared connection (one per DATA_DIR; tests point it elsewhere)."""
+    global _conn, _path
+    path = str(Path(os.environ.get("DATA_DIR", ".")) / "dokam.db")
+    if _conn is None or _path != path:
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        _conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
+        _conn.row_factory = sqlite3.Row
+        _conn.execute("PRAGMA journal_mode=WAL")
+        _conn.executescript(SCHEMA)
+        _path = path
+    return _conn
+
+
+def now() -> int:
+    return int(time.time())
+
+
+def log(event: str, **detail) -> None:
+    db().execute("INSERT INTO activity (at, kind, detail) VALUES (?, ?, ?)",
+                 (now(), event, json.dumps(detail)))
+
+
+# ---------- Price ----------
+
+def price_paise() -> int:
+    row = db().execute("SELECT value FROM config WHERE key = 'price_paise'").fetchone()
+    return int(row["value"]) if row else int(os.environ.get("PRICE_PAISE", "4900"))
+
+
+def set_price(paise: int) -> None:
+    db().execute("INSERT INTO config VALUES ('price_paise', ?) "
+                 "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (str(paise),))
+    log("price", paise=paise)
+
+
+# ---------- Promo codes (discounts) ----------
+
+def norm(code: str) -> str:
+    return code.strip().upper().replace(" ", "")
+
+
+def promo_price(code: str) -> tuple[int, dict] | None:
+    """(amount in paise after the discount, promo row) if the code works now."""
+    p = db().execute("SELECT * FROM promos WHERE code = ?", (norm(code),)).fetchone()
+    if not p or not p["active"]:
+        return None
+    if p["expires_at"] and p["expires_at"] < now():
+        return None
+    if p["max_uses"] and p["used"] >= p["max_uses"]:
+        return None
+    base = price_paise()
+    off = base * p["value"] // 100 if p["kind"] == "percent" else p["value"]
+    return max(0, base - off), dict(p)
+
+
+def add_promo(code: str, kind: str, value: int, max_uses: int = 0, expires_at: int = 0) -> None:
+    db().execute("INSERT INTO promos (code, kind, value, max_uses, expires_at, created_at) "
+                 "VALUES (?, ?, ?, ?, ?, ?)", (norm(code), kind, value, max_uses, expires_at, now()))
+    log("promo_created", code=norm(code), kind=kind, value=value)
+
+
+def use_promo(code: str) -> None:
+    db().execute("UPDATE promos SET used = used + 1 WHERE code = ?", (norm(code),))
+
+
+# ---------- Access codes (Pro for free) ----------
+
+ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O, 1/I: easy to type
+
+
+def new_code(prefix: str = "") -> str:
+    body = "".join(secrets.choice(ALPHABET) for _ in range(8))
+    return f"{norm(prefix)}{'-' if prefix else ''}{body[:4]}-{body[4:]}"
+
+
+def add_access_codes(count: int, prefix: str = "", max_uses: int = 1,
+                     expires_at: int = 0, note: str = "") -> list[str]:
+    codes = []
+    with _lock:
+        while len(codes) < count:
+            c = new_code(prefix)
+            try:
+                db().execute("INSERT INTO access_codes (code, note, max_uses, expires_at, created_at) "
+                             "VALUES (?, ?, ?, ?, ?)", (c, note[:120], max_uses, expires_at, now()))
+                codes.append(c)
+            except sqlite3.IntegrityError:
+                continue  # astronomically rare clash: draw again
+    log("codes_created", count=count, note=note[:120])
+    return codes
+
+
+def redeem(code: str, install_id: str) -> bool:
+    """Unlocks Pro with an access code. The same phone may redeem again freely."""
+    code = norm(code)
+    with _lock:
+        c = db().execute("SELECT * FROM access_codes WHERE code = ?", (code,)).fetchone()
+        if not c or not c["active"] or (c["expires_at"] and c["expires_at"] < now()):
+            return False
+        if db().execute("SELECT 1 FROM redemptions WHERE code = ? AND install_id = ?",
+                        (code, install_id)).fetchone():
+            return True  # reinstall / same phone
+        if c["max_uses"] and c["used"] >= c["max_uses"]:
+            return False
+        db().execute("INSERT INTO redemptions VALUES (?, ?, ?)", (code, install_id, now()))
+        db().execute("UPDATE access_codes SET used = used + 1 WHERE code = ?", (code,))
+    log("redeemed", code=code)
+    return True
+
+
+# ---------- Payments ----------
+
+def record_payment(payment_id: str, order_id: str, amount: int, promo: str, install_id: str) -> bool:
+    """Saves a payment once; True the first time (so a promo use counts once)."""
+    try:
+        db().execute("INSERT INTO payments VALUES (?, ?, ?, ?, ?, ?)",
+                     (payment_id, order_id, amount, promo, install_id[:64], now()))
+    except sqlite3.IntegrityError:
+        return False
+    log("payment", amount=amount, promo=promo)
+    return True
+
+
+# ---------- Admin view ----------
+
+def rows(sql: str, *args) -> list[dict]:
+    return [dict(r) for r in db().execute(sql, args).fetchall()]
+
+
+def state() -> dict:
+    day = now() - 86400
+    pay = db().execute("SELECT COUNT(*) n, COALESCE(SUM(amount), 0) s FROM payments").fetchone()
+    today = db().execute("SELECT COUNT(*) n, COALESCE(SUM(amount), 0) s FROM payments WHERE at > ?",
+                         (day,)).fetchone()
+    return {
+        "price_paise": price_paise(),
+        "stats": {
+            "payments": pay["n"], "revenue_paise": pay["s"],
+            "payments_24h": today["n"], "revenue_24h_paise": today["s"],
+            "redemptions": db().execute("SELECT COUNT(*) FROM redemptions").fetchone()[0],
+            "pro_users": pay["n"] + db().execute("SELECT COUNT(*) FROM redemptions").fetchone()[0],
+        },
+        "promos": rows("SELECT * FROM promos ORDER BY created_at DESC"),
+        "codes": rows("SELECT * FROM access_codes ORDER BY created_at DESC LIMIT 500"),
+        "activity": activity_after(0, limit=50),
+    }
+
+
+def activity_after(last_id: int, limit: int = 100) -> list[dict]:
+    out = rows("SELECT * FROM activity WHERE id > ? ORDER BY id DESC LIMIT ?", last_id, limit)
+    for a in out:
+        a["detail"] = json.loads(a["detail"])
+    return out
