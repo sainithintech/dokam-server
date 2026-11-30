@@ -38,6 +38,10 @@ CREATE TABLE IF NOT EXISTS redemptions (
 CREATE TABLE IF NOT EXISTS payments (
   payment_id TEXT PRIMARY KEY, order_id TEXT NOT NULL, amount INTEGER NOT NULL,
   promo TEXT NOT NULL DEFAULT '', install_id TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS subscriptions (
+  sub_id TEXT PRIMARY KEY, plan TEXT NOT NULL, install_id TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL, current_end INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS activity (
   id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, kind TEXT NOT NULL, detail TEXT NOT NULL);
 """
@@ -77,6 +81,67 @@ def set_price(paise: int) -> None:
     db().execute("INSERT INTO config VALUES ('price_paise', ?) "
                  "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (str(paise),))
     log("price", paise=paise)
+
+
+# ---------- Subscriptions ----------
+
+# Default prices until set in the admin panel (paise; 0 = plan not offered).
+SUB_DEFAULTS = {"monthly": 4900, "yearly": 39900}
+
+
+def _config(key: str) -> str | None:
+    row = db().execute("SELECT value FROM config WHERE key = ?", (key,)).fetchone()
+    return row["value"] if row else None
+
+
+def _set_config(key: str, value: str) -> None:
+    db().execute("INSERT INTO config VALUES (?, ?) "
+                 "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, value))
+
+
+def sub_price(plan: str) -> int:
+    v = _config(f"sub_{plan}_paise")
+    return int(v) if v is not None else SUB_DEFAULTS[plan]
+
+
+def set_sub_price(plan: str, paise: int) -> None:
+    _set_config(f"sub_{plan}_paise", str(paise))
+    log("sub_price", plan=plan, paise=paise)
+
+
+def lifetime_on() -> bool:
+    return _config("lifetime_on") != "0"
+
+
+def set_lifetime_on(on: bool) -> None:
+    _set_config("lifetime_on", "1" if on else "0")
+    log("lifetime", on=on)
+
+
+def plan_id(plan: str, paise: int) -> str | None:
+    """Razorpay plan made earlier for this period and price (plans are fixed-price)."""
+    return _config(f"rzp_plan_{plan}_{paise}")
+
+
+def save_plan_id(plan: str, paise: int, pid: str) -> None:
+    _set_config(f"rzp_plan_{plan}_{paise}", pid)
+
+
+def save_subscription(sub_id: str, plan: str, install_id: str, status: str, current_end: int) -> bool:
+    """Saves or updates a subscription; True when it is new or its status changed."""
+    old = db().execute("SELECT status, current_end FROM subscriptions WHERE sub_id = ?", (sub_id,)).fetchone()
+    t = now()
+    if old is None:
+        db().execute("INSERT INTO subscriptions VALUES (?, ?, ?, ?, ?, ?, ?)",
+                     (sub_id, plan, install_id[:64], status, current_end, t, t))
+        log("subscribed", plan=plan, status=status)
+        return True
+    db().execute("UPDATE subscriptions SET status = ?, current_end = MAX(current_end, ?), updated_at = ? "
+                 "WHERE sub_id = ?", (status, current_end, t, sub_id))
+    if old["status"] != status:
+        log("subscription", plan=plan, status=status)
+        return True
+    return False
 
 
 # ---------- Promo codes (discounts) ----------
@@ -177,13 +242,18 @@ def state() -> dict:
     pay = db().execute("SELECT COUNT(*) n, COALESCE(SUM(amount), 0) s FROM payments").fetchone()
     today = db().execute("SELECT COUNT(*) n, COALESCE(SUM(amount), 0) s FROM payments WHERE at > ?",
                          (day,)).fetchone()
+    subs = db().execute("SELECT COUNT(*) n FROM subscriptions WHERE status IN ('active','authenticated')").fetchone()["n"]
     return {
         "price_paise": price_paise(),
+        "lifetime_on": lifetime_on(),
+        "sub_prices": {p: sub_price(p) for p in SUB_DEFAULTS},
+        "subscriptions": rows("SELECT * FROM subscriptions ORDER BY updated_at DESC LIMIT 200"),
         "stats": {
             "payments": pay["n"], "revenue_paise": pay["s"],
             "payments_24h": today["n"], "revenue_24h_paise": today["s"],
             "redemptions": db().execute("SELECT COUNT(*) FROM redemptions").fetchone()[0],
-            "pro_users": pay["n"] + db().execute("SELECT COUNT(*) FROM redemptions").fetchone()[0],
+            "pro_users": pay["n"] + db().execute("SELECT COUNT(*) FROM redemptions").fetchone()[0] + subs,
+            "active_subscriptions": subs,
         },
         "promos": rows("SELECT * FROM promos ORDER BY created_at DESC"),
         "codes": rows("SELECT * FROM access_codes ORDER BY created_at DESC LIMIT 500"),

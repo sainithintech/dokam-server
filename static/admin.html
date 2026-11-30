@@ -66,6 +66,7 @@
     <div class="glass stat"><span>Revenue</span><b id="sRev">–</b><span id="sRev24"></span></div>
     <div class="glass stat"><span>Payments</span><b id="sPay">–</b><span id="sPay24"></span></div>
     <div class="glass stat"><span>Codes redeemed</span><b id="sRed">–</b></div>
+    <div class="glass stat"><span>Subscribers</span><b id="sSub">–</b></div>
     <div class="glass stat"><span>Pro users</span><b id="sPro">–</b></div>
   </section>
 
@@ -76,6 +77,19 @@
       <button>Save price</button>
       <span class="muted">Applies at once: the app shows it the next time Pro is opened.</span>
     </form>
+  </section>
+
+  <section class="glass">
+    <h2>Subscriptions (autopay by UPI or card)</h2>
+    <p class="muted">Price per period. 0 = not offered. A new price applies to new subscribers; current ones keep theirs.</p>
+    <form id="subForm" class="row">
+      <label>Monthly ₹<input id="subM" type="number" min="0" step="1" style="width:110px"></label>
+      <label>Yearly ₹<input id="subY" type="number" min="0" step="1" style="width:110px"></label>
+      <button>Save prices</button>
+      <label class="row"><input id="lifeOn" type="checkbox"> Also sell one-time Pro</label>
+    </form>
+    <div class="scroll"><table><thead><tr><th>Subscription</th><th>Plan</th><th>Status</th><th>Paid until</th><th>Since</th></tr></thead>
+      <tbody id="subs"></tbody></table></div>
   </section>
 
   <section class="glass">
@@ -142,7 +156,7 @@ async function load() {
   const s = state.stats;
   $('sRev').textContent = rupees(s.revenue_paise); $('sRev24').textContent = rupees(s.revenue_24h_paise) + ' in 24 h';
   $('sPay').textContent = s.payments; $('sPay24').textContent = s.payments_24h + ' in 24 h';
-  $('sRed').textContent = s.redemptions; $('sPro').textContent = s.pro_users;
+  $('sRed').textContent = s.redemptions; $('sPro').textContent = s.pro_users; $('sSub').textContent = s.active_subscriptions;
   if (document.activeElement !== $('price')) $('price').value = state.price_paise / 100;
   $('promos').innerHTML = state.promos.map((p) => `<tr>
     <td><code>${esc(p.code)}</code></td>
@@ -159,6 +173,13 @@ async function load() {
     <td class="row"><button class="ghost small" data-code="${esc(c.code)}" data-on="${c.active ? 0 : 1}">${c.active ? 'Turn off' : 'Turn on'}</button>
       <button class="ghost small" data-delcode="${esc(c.code)}">Delete</button></td></tr>`).join('') ||
     '<tr><td colspan="6" class="muted">No access codes yet.</td></tr>';
+  if (document.activeElement !== $('subM')) $('subM').value = state.sub_prices.monthly / 100;
+  if (document.activeElement !== $('subY')) $('subY').value = state.sub_prices.yearly / 100;
+  $('lifeOn').checked = state.lifetime_on;
+  $('subs').innerHTML = state.subscriptions.map((x) => `<tr><td><code>${esc(x.sub_id)}</code></td>
+    <td>${esc(x.plan)}</td><td><span class="pill ${['active', 'authenticated'].includes(x.status) ? 'on' : 'off'}">${esc(x.status)}</span></td>
+    <td>${date(x.current_end)}</td><td>${date(x.created_at)}</td></tr>`).join('') ||
+    '<tr><td colspan="5" class="muted">No subscribers yet.</td></tr>';
   $('feed').innerHTML = '';
   state.activity.slice().reverse().forEach(addFeed);
 }
@@ -168,6 +189,8 @@ const words = {
   redeemed: (d) => `Access code ${d.code} redeemed`, price: (d) => `Price set to ${rupees(d.paise)}`,
   promo_created: (d) => `Promo ${d.code} created`, promo_on: (d) => `Promo ${d.code} on`, promo_off: (d) => `Promo ${d.code} off`,
   promo_deleted: (d) => `Promo ${d.code} deleted`, codes_created: (d) => `${d.count} access codes created ${d.note ? '(' + d.note + ')' : ''}`,
+  subscribed: (d) => `New ${d.plan} subscription (${d.status})`, subscription: (d) => `${d.plan} subscription: ${d.status}`,
+  sub_price: (d) => `${d.plan} price set to ${rupees(d.paise)}`, lifetime: (d) => `One-time Pro ${d.on ? 'on' : 'off'}`,
   code_on: (d) => `Code ${d.code} on`, code_off: (d) => `Code ${d.code} off`, code_deleted: (d) => `Code ${d.code} deleted`,
 };
 function addFeed(a) {
@@ -196,6 +219,17 @@ $('loginForm').onsubmit = async (e) => {
   token = (await r.json()).token; sessionStorage.setItem('dokamAdmin', token); $('pw').value = ''; start();
 };
 $('logout').onclick = signOut;
+$('subForm').onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    await api('PUT', '/admin/api/sub-price', { plan: 'monthly', paise: Math.round(+$('subM').value * 100) });
+    await api('PUT', '/admin/api/sub-price', { plan: 'yearly', paise: Math.round(+$('subY').value * 100) });
+    toast('Subscription prices saved'); load();
+  } catch (x) { toast(x.message); }
+};
+$('lifeOn').onchange = async () => {
+  try { await api('PUT', '/admin/api/lifetime', { active: $('lifeOn').checked }); load(); } catch (x) { toast(x.message); }
+};
 $('priceForm').onsubmit = async (e) => {
   e.preventDefault();
   try { await api('PUT', '/admin/api/price', { paise: Math.round(+$('price').value * 100) }); toast('Price saved'); load(); } catch (x) { toast(x.message); }

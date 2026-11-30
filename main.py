@@ -8,6 +8,18 @@
   4. App -> POST /pro/restore : reinstall / new phone, by Razorpay payment ID.
   5. App -> POST /pro/redeem  : Pro with an access code made in the admin panel.
 
+Subscriptions (monthly / yearly, Razorpay Subscriptions; autopay by UPI
+mandate or card):
+  6. App -> POST /pro/subscribe           : server makes (or reuses) the Razorpay
+     plan for today's price and creates a subscription for this install.
+  7. App opens Razorpay Checkout with the subscription_id (first payment +
+     autopay mandate).
+  8. App -> POST /pro/subscription/verify : signature HMAC(payment_id|subscription_id).
+  9. App -> POST /pro/subscription/status : on every start; Pro while the
+     subscription is active, or until the paid period ends after a cancel.
+ 10. Razorpay -> POST /razorpay/webhook   : subscription events (optional,
+     RAZORPAY_WEBHOOK_SECRET) keep the admin panel live.
+
 Admin panel: /admin (password ADMIN_PASSWORD). Price, promo codes, access
 codes, payments and live activity. Data: SQLite in DATA_DIR (store.py).
 
@@ -16,6 +28,7 @@ Environment:
   ADMIN_PASSWORD                         admin panel password (long and random)
   DATA_DIR                               where dokam.db lives (a persistent disk)
   PRICE_PAISE                            starting price until set in the panel (4900 = ₹49)
+  RAZORPAY_WEBHOOK_SECRET                webhook secret (Dashboard → Webhooks), optional
 """
 
 from __future__ import annotations
@@ -139,9 +152,137 @@ def _rupees(paise: int) -> str:
 
 @app.get("/pro/config")
 def config():
-    """Today's price, for the app's paywall (changes live from the admin panel)."""
+    """Today's prices, for the app's paywall (change live from the admin panel)."""
     p = price_paise()
-    return {"price_paise": p, "price_label": _rupees(p), "currency": "INR"}
+    plans = []
+    for plan in ("monthly", "yearly"):
+        sp = store.sub_price(plan)
+        if sp >= 100:
+            plans.append({"id": plan, "price_paise": sp, "price_label": _rupees(sp)})
+    return {
+        "price_paise": p, "price_label": _rupees(p), "currency": "INR",
+        "lifetime": store.lifetime_on(),
+        "plans": plans,
+    }
+
+
+# ---------- Subscriptions ----------
+
+SUB_PRODUCT = "dokam_pro_subscription"
+SUB_COUNTS = {"monthly": 120, "yearly": 10}  # charges before it ends by itself (10 years)
+# Pro while Razorpay retries a failed charge, and until the paid period ends after a cancel.
+SUB_GOOD = {"authenticated", "active"}
+SUB_GRACE = {"pending", "halted", "cancelled", "paused"}
+
+
+class SubscribeIn(BaseModel):
+    install_id: str = Field(default="", max_length=64)
+    plan: str = Field(pattern=r"^(monthly|yearly)$")
+
+
+class SubVerifyIn(BaseModel):
+    subscription_id: str
+    payment_id: str
+    signature: str
+
+
+class SubStatusIn(BaseModel):
+    subscription_id: str
+
+
+def _plan_for(plan: str, paise: int) -> str:
+    pid = store.plan_id(plan, paise)
+    if pid:
+        return pid
+    created = razorpay("POST", "/plans", json={
+        "period": plan,
+        "interval": 1,
+        "item": {"name": f"DoKam Pro ({plan})", "amount": paise, "currency": "INR"},
+        "notes": {"product": SUB_PRODUCT},
+    })
+    store.save_plan_id(plan, paise, created["id"])
+    return created["id"]
+
+
+def _sub_pro(sub: dict) -> bool:
+    status = sub.get("status", "")
+    end = int(sub.get("current_end") or 0)
+    return status in SUB_GOOD or (status in SUB_GRACE and end > int(time.time()))
+
+
+def _sub_plan(sub: dict) -> str:
+    return (sub.get("notes") or {}).get("plan", "")
+
+
+@app.post("/pro/subscribe")
+def subscribe(body: SubscribeIn):
+    paise = store.sub_price(body.plan)
+    if paise < 100:
+        raise HTTPException(400, "plan_off")
+    sub = razorpay("POST", "/subscriptions", json={
+        "plan_id": _plan_for(body.plan, paise),
+        "total_count": SUB_COUNTS[body.plan],
+        "customer_notify": 1,
+        "notes": {"product": SUB_PRODUCT, "plan": body.plan, "install_id": body.install_id[:64]},
+    })
+    return {
+        "subscription_id": sub["id"],
+        "plan": body.plan,
+        "price_label": _rupees(paise),
+        "key_id": _env("RAZORPAY_KEY_ID"),
+    }
+
+
+@app.post("/pro/subscription/verify")
+def subscription_verify(body: SubVerifyIn):
+    expected = hmac.new(
+        _env("RAZORPAY_KEY_SECRET").encode(),
+        f"{body.payment_id}|{body.subscription_id}".encode(),
+        hashlib.sha256,
+    ).hexdigest()
+    if not hmac.compare_digest(expected, body.signature):
+        raise HTTPException(400, "bad_signature")
+    sub = razorpay("GET", f"/subscriptions/{body.subscription_id}")
+    if (sub.get("notes") or {}).get("product") != SUB_PRODUCT:
+        raise HTTPException(400, "not_dokam")
+    notes = sub.get("notes") or {}
+    store.save_subscription(sub["id"], notes.get("plan", ""), notes.get("install_id", ""),
+                            sub.get("status", ""), int(sub.get("current_end") or 0))
+    return {"pro": _sub_pro(sub), "status": sub.get("status"),
+            "current_end": int(sub.get("current_end") or 0), "plan": _sub_plan(sub)}
+
+
+@app.post("/pro/subscription/status")
+def subscription_status(body: SubStatusIn):
+    sid = body.subscription_id.strip()
+    if not sid.startswith("sub_"):
+        raise HTTPException(400, "bad_subscription_id")
+    sub = razorpay("GET", f"/subscriptions/{sid}")
+    if (sub.get("notes") or {}).get("product") != SUB_PRODUCT:
+        return {"pro": False, "status": "unknown"}
+    notes = sub.get("notes") or {}
+    store.save_subscription(sid, notes.get("plan", ""), notes.get("install_id", ""),
+                            sub.get("status", ""), int(sub.get("current_end") or 0))
+    return {"pro": _sub_pro(sub), "status": sub.get("status"),
+            "current_end": int(sub.get("current_end") or 0), "plan": _sub_plan(sub)}
+
+
+@app.post("/razorpay/webhook", include_in_schema=False)
+async def razorpay_webhook(request: Request):
+    """Subscription events from Razorpay (charged, cancelled, halted...)."""
+    secret = os.environ.get("RAZORPAY_WEBHOOK_SECRET", "")
+    raw = await request.body()
+    sig = request.headers.get("x-razorpay-signature", "")
+    good = hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
+    if not secret or not hmac.compare_digest(good, sig):
+        raise HTTPException(400, "bad_signature")
+    event = json.loads(raw)
+    sub = ((event.get("payload") or {}).get("subscription") or {}).get("entity") or {}
+    notes = sub.get("notes") or {}
+    if sub.get("id") and notes.get("product") == SUB_PRODUCT:
+        store.save_subscription(sub["id"], notes.get("plan", ""), notes.get("install_id", ""),
+                                sub.get("status", ""), int(sub.get("current_end") or 0))
+    return {"ok": True}
 
 
 @app.post("/pro/promo")
@@ -298,6 +439,25 @@ def admin_state():
 def admin_price(body: PriceIn):
     store.set_price(body.paise)
     return {"price_paise": body.paise}
+
+
+class SubPriceIn(BaseModel):
+    plan: str = Field(pattern=r"^(monthly|yearly)$")
+    paise: int = Field(ge=0, le=10_000_000)  # 0 = plan not offered
+
+
+@app.put("/admin/api/sub-price", dependencies=[Depends(admin)])
+def admin_sub_price(body: SubPriceIn):
+    if 0 < body.paise < 100:
+        raise HTTPException(400, "min_1_rupee")
+    store.set_sub_price(body.plan, body.paise)
+    return {"plan": body.plan, "paise": body.paise}
+
+
+@app.put("/admin/api/lifetime", dependencies=[Depends(admin)])
+def admin_lifetime(body: ActiveIn):
+    store.set_lifetime_on(body.active)
+    return {"lifetime_on": body.active}
 
 
 @app.post("/admin/api/promos", dependencies=[Depends(admin)])
