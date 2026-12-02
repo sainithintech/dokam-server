@@ -66,10 +66,6 @@ def _env(name: str, default: str | None = None) -> str:
     return value
 
 
-def price_paise() -> int:
-    return store.price_paise()
-
-
 # ---------- Razorpay ----------
 
 def razorpay(method: str, path: str, **kwargs) -> dict:
@@ -151,12 +147,15 @@ def _rupees(paise: int) -> str:
 
 
 @app.get("/pro/config")
-def config():
-    """Today's prices, for the app's paywall (change live from the admin panel)."""
-    p = price_paise()
+def config(install_id: str = ""):
+    """Today's prices, for the app's paywall (change live from the admin panel).
+    During an A/B price test the phone's group decides the prices."""
+    group = store.variant(install_id)
+    store.ab_view(install_id, group)
+    p = store.ab_price("lifetime", group)
     plans = []
     for plan in ("monthly", "yearly"):
-        sp = store.sub_price(plan)
+        sp = store.ab_price(plan, group)
         if sp >= 100:
             plans.append({"id": plan, "price_paise": sp, "price_label": _rupees(sp)})
     return {
@@ -217,7 +216,8 @@ def _sub_plan(sub: dict) -> str:
 
 @app.post("/pro/subscribe")
 def subscribe(body: SubscribeIn):
-    paise = store.sub_price(body.plan)
+    group = store.variant(body.install_id)
+    paise = store.ab_price(body.plan, group)
     if paise < 100:
         raise HTTPException(400, "plan_off")
     # 3-day free trial, once per phone: autopay is set up now (Checkout), the
@@ -229,7 +229,7 @@ def subscribe(body: SubscribeIn):
         "total_count": SUB_COUNTS[body.plan],
         "customer_notify": 1,
         "notes": {"product": SUB_PRODUCT, "plan": body.plan, "install_id": body.install_id[:64],
-                  "trial": "1" if trial else "0"},
+                  "trial": "1" if trial else "0", "ab": group, "paise": str(paise)},
     }
     if trial:
         req["start_at"] = int(time.time()) + TRIAL_DAYS * 86400
@@ -258,6 +258,8 @@ def subscription_verify(body: SubVerifyIn):
     notes = sub.get("notes") or {}
     store.save_subscription(sub["id"], notes.get("plan", ""), notes.get("install_id", ""),
                             sub.get("status", ""), int(sub.get("current_end") or 0))
+    store.ab_buy(sub["id"], notes.get("install_id", ""), notes.get("ab", ""),
+                 int(notes.get("paise") or 0))
     return {"pro": _sub_pro(sub), "status": sub.get("status"),
             "current_end": int(sub.get("current_end") or 0), "plan": _sub_plan(sub)}
 
@@ -307,7 +309,8 @@ def check_promo(body: CodeIn):
 
 @app.post("/pro/order")
 def create_order(body: OrderIn):
-    amount, promo = price_paise(), ""
+    group = store.variant(body.install_id)
+    amount, promo = store.ab_price("lifetime", group), ""
     if body.promo.strip():
         hit = store.promo_price(body.promo)
         if hit is None:
@@ -320,7 +323,8 @@ def create_order(body: OrderIn):
         "amount": amount,
         "currency": "INR",
         "receipt": f"dokam-{uuid.uuid4().hex[:24]}",
-        "notes": {"product": PRODUCT, "install_id": body.install_id[:64], "promo": promo},
+        "notes": {"product": PRODUCT, "install_id": body.install_id[:64], "promo": promo,
+                  "ab": group},
     })
     return {
         "order_id": order["id"],
@@ -343,6 +347,8 @@ def verify(body: VerifyIn):
                             notes.get("promo", ""), notes.get("install_id", "")):
         if notes.get("promo"):
             store.use_promo(notes["promo"])  # counted once, on the first verify
+        store.ab_buy(body.payment_id, notes.get("install_id", ""), notes.get("ab", ""),
+                     payment["amount"])
     return {"pro": True, "payment_id": body.payment_id}
 
 
@@ -462,6 +468,22 @@ def admin_sub_price(body: SubPriceIn):
         raise HTTPException(400, "min_1_rupee")
     store.set_sub_price(body.plan, body.paise)
     return {"plan": body.plan, "paise": body.paise}
+
+
+class AbIn(BaseModel):
+    on: bool
+    lifetime: int = Field(default=0, ge=0, le=10_000_000)  # group B prices, paise; 0 = same as A
+    monthly: int = Field(default=0, ge=0, le=10_000_000)
+    yearly: int = Field(default=0, ge=0, le=10_000_000)
+
+
+@app.put("/admin/api/ab", dependencies=[Depends(admin)])
+def admin_ab(body: AbIn):
+    prices = {"lifetime": body.lifetime, "monthly": body.monthly, "yearly": body.yearly}
+    if any(0 < v < 100 for v in prices.values()):
+        raise HTTPException(400, "min_1_rupee")
+    store.set_ab(body.on, prices)
+    return {"on": body.on, **prices}
 
 
 @app.put("/admin/api/lifetime", dependencies=[Depends(admin)])

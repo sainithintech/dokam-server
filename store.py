@@ -6,6 +6,7 @@ DATA_DIR on a persistent disk so codes and history survive redeploys.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import secrets
@@ -42,6 +43,11 @@ CREATE TABLE IF NOT EXISTS subscriptions (
   sub_id TEXT PRIMARY KEY, plan TEXT NOT NULL, install_id TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL, current_end INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS ab_views (
+  install_id TEXT PRIMARY KEY, variant TEXT NOT NULL, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS ab_buys (
+  ref TEXT PRIMARY KEY, install_id TEXT NOT NULL, variant TEXT NOT NULL,
+  paise INTEGER NOT NULL, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS activity (
   id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, kind TEXT NOT NULL, detail TEXT NOT NULL);
 """
@@ -151,6 +157,67 @@ def save_subscription(sub_id: str, plan: str, install_id: str, status: str, curr
     return False
 
 
+# ---------- A/B price test ----------
+# Each phone is put in group A (normal prices) or B (test prices) by its
+# install id, so it always sees the same price. Off by default.
+
+AB_KINDS = ("lifetime", "monthly", "yearly")
+
+
+def ab_on() -> bool:
+    return _config("ab_on") == "1"
+
+
+def ab_prices() -> dict[str, int]:
+    """Group B prices (paise); 0 = same as group A."""
+    return {k: int(_config(f"ab_{k}_paise") or 0) for k in AB_KINDS}
+
+
+def set_ab(on: bool, prices: dict[str, int]) -> None:
+    _set_config("ab_on", "1" if on else "0")
+    for k in AB_KINDS:
+        _set_config(f"ab_{k}_paise", str(prices.get(k, 0)))
+    log("ab_test", on=on, **prices)
+
+
+def variant(install_id: str) -> str:
+    if not install_id or not ab_on():
+        return "a"
+    return "ab"[hashlib.sha256(install_id[:64].encode()).digest()[0] % 2]
+
+
+def ab_price(kind: str, group: str) -> int:
+    """Price for this group: lifetime, monthly or yearly (paise)."""
+    a = price_paise() if kind == "lifetime" else sub_price(kind)
+    b = ab_prices()[kind] if group == "b" else 0
+    return b or a
+
+
+def ab_view(install_id: str, group: str) -> None:
+    """A phone in the test saw the paywall (counted once per phone)."""
+    if install_id and ab_on():
+        db().execute("INSERT OR IGNORE INTO ab_views VALUES (?, ?, ?)", (install_id[:64], group, now()))
+
+
+def ab_buy(ref: str, install_id: str, group: str, paise: int) -> None:
+    """A purchase (or a started trial) by a phone in the test, counted once."""
+    if install_id and group in ("a", "b"):
+        db().execute("INSERT OR IGNORE INTO ab_buys VALUES (?, ?, ?, ?, ?)",
+                     (ref, install_id[:64], group, paise, now()))
+
+
+def ab_stats() -> dict:
+    out = {}
+    for g in ("a", "b"):
+        views = db().execute("SELECT COUNT(*) FROM ab_views WHERE variant = ?", (g,)).fetchone()[0]
+        b = db().execute("SELECT COUNT(DISTINCT install_id) n, COALESCE(SUM(paise), 0) s "
+                         "FROM ab_buys WHERE variant = ?", (g,)).fetchone()
+        out[g] = {"views": views, "buyers": b["n"], "revenue_paise": b["s"],
+                  "conversion": round(100 * b["n"] / views, 1) if views else 0.0,
+                  "per_view_paise": round(b["s"] / views) if views else 0}
+    return out
+
+
 # ---------- Promo codes (discounts) ----------
 
 def norm(code: str) -> str:
@@ -254,6 +321,7 @@ def state() -> dict:
         "price_paise": price_paise(),
         "lifetime_on": lifetime_on(),
         "sub_prices": {p: sub_price(p) for p in SUB_DEFAULTS},
+        "ab": {"on": ab_on(), "prices": ab_prices(), "stats": ab_stats()},
         "subscriptions": rows("SELECT * FROM subscriptions ORDER BY updated_at DESC LIMIT 200"),
         "stats": {
             "payments": pay["n"], "revenue_paise": pay["s"],

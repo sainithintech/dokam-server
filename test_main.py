@@ -282,3 +282,41 @@ def test_pose_ideas_daily_limit(client, monkeypatch):
     for _ in range(main.POSE_PER_DAY):
         assert client.post("/pose/ideas", json={"install_id": "p2", "image_b64": "A" * 200}).status_code == 200
     assert client.post("/pose/ideas", json={"install_id": "p2", "image_b64": "A" * 200}).status_code == 429
+
+
+def test_ab_price_test_splits_phones_and_counts_per_group(client, data_dir, monkeypatch):
+    h = login(client)
+    # Off: everyone gets the normal price and nothing is counted.
+    assert client.get("/pro/config?install_id=p0").json()["price_paise"] == 4900
+    r = client.put("/admin/api/ab", headers=h,
+                   json={"on": True, "lifetime": 9900, "monthly": 0, "yearly": 0})
+    assert r.status_code == 200
+    phones = [f"phone{i}" for i in range(40)]
+    seen = {p: client.get(f"/pro/config?install_id={p}").json() for p in phones}
+    groups = {p: main.store.variant(p) for p in phones}
+    assert set(groups.values()) == {"a", "b"}  # both groups get phones
+    for p in phones:
+        want = 9900 if groups[p] == "b" else 4900
+        assert seen[p]["price_paise"] == want
+        assert seen[p]["plans"][0]["price_paise"] == 4900  # monthly B = 0 means same as A
+        assert client.get(f"/pro/config?install_id={p}").json()["price_paise"] == want  # stable
+    # A group-B phone pays the B price; the purchase is counted for group B.
+    b_phone = next(p for p in phones if groups[p] == "b")
+    fake = fake_razorpay({})
+    monkeypatch.setattr(main, "razorpay", fake)
+    assert client.post("/pro/order", json={"install_id": b_phone}).json()["amount"] == 9900
+    notes = fake.calls[-1][2]["json"]["notes"]
+    order = {"id": "order_b", "amount": 9900, "currency": "INR", "notes": notes}
+    paid = dict(PAID, id="pay_b", order_id="order_b", amount=9900)
+    monkeypatch.setattr(main, "razorpay", fake_razorpay({"/payments/pay_b": paid, "/orders/order_b": order}))
+    v = client.post("/pro/verify", json={"order_id": "order_b", "payment_id": "pay_b",
+                                         "signature": sign("order_b", "pay_b")})
+    assert v.status_code == 200
+    st = client.get("/admin/api/state", headers=h).json()["ab"]
+    views_b = sum(1 for g in groups.values() if g == "b")
+    assert st["on"] is True and st["stats"]["b"]["views"] == views_b
+    assert st["stats"]["b"]["buyers"] == 1 and st["stats"]["b"]["revenue_paise"] == 9900
+    assert st["stats"]["a"]["buyers"] == 0 and st["stats"]["a"]["views"] == 40 - views_b
+    # Off again: back to one price for everyone.
+    client.put("/admin/api/ab", headers=h, json={"on": False})
+    assert client.get(f"/pro/config?install_id={b_phone}").json()["price_paise"] == 4900

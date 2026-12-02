@@ -93,6 +93,20 @@
   </section>
 
   <section class="glass">
+    <h2>Price test (A/B)</h2>
+    <p class="muted">Half of new phones (group B) see these prices, the other half (group A) the normal ones. Each phone always sees the same price. 0 = same as A. The winner is the group with more money per paywall view, not more buyers. Wait for about 100 buyers before you decide.</p>
+    <form id="abForm" class="row">
+      <label class="row"><input id="abOn" type="checkbox"> Test on</label>
+      <label>B one-time ₹<input id="abL" type="number" min="0" step="1" style="width:100px"></label>
+      <label>B monthly ₹<input id="abM" type="number" min="0" step="1" style="width:100px"></label>
+      <label>B yearly ₹<input id="abY" type="number" min="0" step="1" style="width:100px"></label>
+      <button>Save test</button>
+    </form>
+    <div class="scroll"><table><thead><tr><th>Group</th><th>Saw paywall</th><th>Bought / trial</th><th>Conversion</th><th>Money</th><th>Money per view</th></tr></thead>
+      <tbody id="abStats"></tbody></table></div>
+  </section>
+
+  <section class="glass">
     <h2>Promo codes (discounts)</h2>
     <form id="promoForm" class="row">
       <label>Code<input id="pCode" placeholder="DIWALI50" required pattern="[A-Za-z0-9_-]{3,30}"></label>
@@ -176,6 +190,16 @@ async function load() {
   if (document.activeElement !== $('subM')) $('subM').value = state.sub_prices.monthly / 100;
   if (document.activeElement !== $('subY')) $('subY').value = state.sub_prices.yearly / 100;
   $('lifeOn').checked = state.lifetime_on;
+  const ab = state.ab;
+  $('abOn').checked = ab.on;
+  for (const [id, k] of [['abL', 'lifetime'], ['abM', 'monthly'], ['abY', 'yearly']]) {
+    if (document.activeElement !== $(id)) $(id).value = ab.prices[k] / 100;
+  }
+  const best = ['a', 'b'].sort((x, y) => ab.stats[y].per_view_paise - ab.stats[x].per_view_paise)[0];
+  $('abStats').innerHTML = ['a', 'b'].map((g) => { const t = ab.stats[g]; return `<tr>
+    <td>${g.toUpperCase()}${g === 'a' ? ' (normal)' : ' (test)'}${t.views && g === best ? ' <span class="pill on">ahead</span>' : ''}</td>
+    <td>${t.views}</td><td>${t.buyers}</td><td>${t.conversion}%</td><td>${rupees(t.revenue_paise)}</td>
+    <td>${rupees(t.per_view_paise)}</td></tr>`; }).join('');
   $('subs').innerHTML = state.subscriptions.map((x) => `<tr><td><code>${esc(x.sub_id)}</code></td>
     <td>${esc(x.plan)}</td><td><span class="pill ${['active', 'authenticated'].includes(x.status) ? 'on' : 'off'}">${esc(x.status)}</span></td>
     <td>${date(x.current_end)}</td><td>${date(x.created_at)}</td></tr>`).join('') ||
@@ -191,6 +215,7 @@ const words = {
   promo_deleted: (d) => `Promo ${d.code} deleted`, codes_created: (d) => `${d.count} access codes created ${d.note ? '(' + d.note + ')' : ''}`,
   subscribed: (d) => `New ${d.plan} subscription (${d.status})`, subscription: (d) => `${d.plan} subscription: ${d.status}`,
   sub_price: (d) => `${d.plan} price set to ${rupees(d.paise)}`, lifetime: (d) => `One-time Pro ${d.on ? 'on' : 'off'}`,
+  ab_test: (d) => `Price test ${d.on ? 'on' : 'off'}`,
   code_on: (d) => `Code ${d.code} on`, code_off: (d) => `Code ${d.code} off`, code_deleted: (d) => `Code ${d.code} deleted`,
 };
 function addFeed(a) {
@@ -225,6 +250,14 @@ $('subForm').onsubmit = async (e) => {
     await api('PUT', '/admin/api/sub-price', { plan: 'monthly', paise: Math.round(+$('subM').value * 100) });
     await api('PUT', '/admin/api/sub-price', { plan: 'yearly', paise: Math.round(+$('subY').value * 100) });
     toast('Subscription prices saved'); load();
+  } catch (x) { toast(x.message); }
+};
+$('abForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const p = (id) => Math.round(+$(id).value * 100);
+  try {
+    await api('PUT', '/admin/api/ab', { on: $('abOn').checked, lifetime: p('abL'), monthly: p('abM'), yearly: p('abY') });
+    toast('Price test saved'); load();
   } catch (x) { toast(x.message); }
 };
 $('lifeOn').onchange = async () => {
