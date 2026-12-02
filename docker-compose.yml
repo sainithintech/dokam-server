@@ -1,6 +1,7 @@
 # DoKam server on a VPS: the app (payments, admin panel, website) behind
 # Caddy, which gets and renews the HTTPS certificate for DOMAIN by itself.
-# Set DOMAIN, ADMIN_PASSWORD, RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET as
+# Set DOMAIN, ADMIN_PASSWORD, RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and
+# OPENROUTER_API_KEY (AI pose ideas) as
 # environment variables of the project (never in this file).
 services:
   app:
@@ -9,6 +10,7 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
       RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       DATA_DIR: /data
     volumes:
       - dokam_data:/data # price, codes, payments: survives updates

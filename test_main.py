@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import time
 import pytest
 from fastapi.testclient import TestClient
 
@@ -174,3 +175,110 @@ def test_hundred_percent_promo_is_refused(client, data_dir):
     h = login(client)
     r = client.post("/admin/api/promos", json={"code": "FREE", "kind": "percent", "value": 100}, headers=h)
     assert r.status_code == 400
+
+
+# ---------- Subscriptions ----------
+
+def sub_fake(sub):
+    calls = []
+
+    def _call(method, path, **kwargs):
+        calls.append((method, path, kwargs))
+        if method == "POST" and path == "/plans":
+            return {"id": "plan_m"}
+        if method == "POST" and path == "/subscriptions":
+            return {"id": "sub_1", **kwargs["json"]}
+        return sub
+
+    _call.calls = calls
+    return _call
+
+
+SUB = {"id": "sub_1", "status": "active", "current_end": 9_999_999_999,
+       "notes": {"product": "dokam_pro_subscription", "plan": "monthly", "install_id": "abc"}}
+
+
+def test_config_lists_plans(client):
+    c = client.get("/pro/config").json()
+    assert [p["id"] for p in c["plans"]] == ["monthly", "yearly"]
+    assert c["plans"][0]["price_label"] == "₹49" and c["lifetime"] is True
+
+
+def test_subscribe_makes_plan_once_and_subscription(client, monkeypatch):
+    fake = sub_fake(SUB)
+    monkeypatch.setattr(main, "razorpay", fake)
+    r1 = client.post("/pro/subscribe", json={"install_id": "abc", "plan": "monthly"}).json()
+    client.post("/pro/subscribe", json={"install_id": "abc", "plan": "monthly"})
+    assert r1["subscription_id"] == "sub_1" and r1["key_id"] == "rzp_test_key"
+    assert [c[1] for c in fake.calls].count("/plans") == 1  # plan reused at the same price
+    body = fake.calls[1][2]["json"]
+    assert body["plan_id"] == "plan_m" and body["notes"]["plan"] == "monthly"
+
+
+def test_sub_verify_checks_signature_and_grants(client, monkeypatch):
+    monkeypatch.setattr(main, "razorpay", sub_fake(SUB))
+    bad = client.post("/pro/subscription/verify",
+                      json={"subscription_id": "sub_1", "payment_id": "pay_9", "signature": "x"})
+    assert bad.status_code == 400
+    sig = hmac.new(SECRET.encode(), b"pay_9|sub_1", hashlib.sha256).hexdigest()
+    ok = client.post("/pro/subscription/verify",
+                     json={"subscription_id": "sub_1", "payment_id": "pay_9", "signature": sig}).json()
+    assert ok["pro"] is True and ok["plan"] == "monthly"
+
+
+def test_cancelled_keeps_pro_until_period_end_then_stops(client, monkeypatch):
+    live = dict(SUB, status="cancelled", current_end=9_999_999_999)
+    monkeypatch.setattr(main, "razorpay", sub_fake(live))
+    assert client.post("/pro/subscription/status", json={"subscription_id": "sub_1"}).json()["pro"] is True
+    ended = dict(SUB, status="cancelled", current_end=1)
+    monkeypatch.setattr(main, "razorpay", sub_fake(ended))
+    assert client.post("/pro/subscription/status", json={"subscription_id": "sub_1"}).json()["pro"] is False
+
+
+def test_webhook_needs_signature(client, monkeypatch):
+    monkeypatch.setenv("RAZORPAY_WEBHOOK_SECRET", "whsec")
+    import json as j
+    raw = j.dumps({"event": "subscription.charged",
+                   "payload": {"subscription": {"entity": SUB}}}).encode()
+    assert client.post("/razorpay/webhook", content=raw,
+                       headers={"x-razorpay-signature": "nope"}).status_code == 400
+    sig = hmac.new(b"whsec", raw, hashlib.sha256).hexdigest()
+    assert client.post("/razorpay/webhook", content=raw,
+                       headers={"x-razorpay-signature": sig}).status_code == 200
+
+
+def test_first_subscription_gets_3_day_trial_once(client, monkeypatch):
+    fake = sub_fake(SUB)
+    monkeypatch.setattr(main, "razorpay", fake)
+    r = client.post("/pro/subscribe", json={"install_id": "phone1", "plan": "monthly"}).json()
+    first = [c for c in fake.calls if c[1] == "/subscriptions"][-1][2]["json"]
+    assert r["trial_days"] == 3 and first["start_at"] > time.time() + 2.9 * 86400
+    main.store.save_subscription("sub_1", "monthly", "phone1", "authenticated", 0)
+    r2 = client.post("/pro/subscribe", json={"install_id": "phone1", "plan": "monthly"}).json()
+    second = [c for c in fake.calls if c[1] == "/subscriptions"][-1][2]["json"]
+    assert r2["trial_days"] == 0 and "start_at" not in second
+
+
+IDEAS = '{"scene":"balcony","ideas":[{"title":"Lean","pose":"Lean on the railing.","where":"left third","camera":"1x","x":1.7,"tip":"relax"}]}'
+
+
+def test_pose_ideas_falls_back_when_a_free_model_is_busy(client, monkeypatch):
+    calls = []
+
+    def fake(model, prompt, image):
+        calls.append(model)
+        if len(calls) == 1:
+            raise RuntimeError("429")
+        return "```json\n" + IDEAS + "\n```"
+
+    monkeypatch.setattr(main, "openrouter", fake)
+    r = client.post("/pose/ideas", json={"install_id": "p1", "image_b64": "A" * 200, "lang": "te"}).json()
+    assert r["model"] == main.POSE_MODELS[1] and r["ideas"][0]["x"] == 1.0
+    assert r["ideas"][0]["title"] == "Lean"
+
+
+def test_pose_ideas_daily_limit(client, monkeypatch):
+    monkeypatch.setattr(main, "openrouter", lambda *a: IDEAS)
+    for _ in range(main.POSE_PER_DAY):
+        assert client.post("/pose/ideas", json={"install_id": "p2", "image_b64": "A" * 200}).status_code == 200
+    assert client.post("/pose/ideas", json={"install_id": "p2", "image_b64": "A" * 200}).status_code == 429

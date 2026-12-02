@@ -172,6 +172,7 @@ SUB_PRODUCT = "dokam_pro_subscription"
 SUB_COUNTS = {"monthly": 120, "yearly": 10}  # charges before it ends by itself (10 years)
 # Pro while Razorpay retries a failed charge, and until the paid period ends after a cancel.
 SUB_GOOD = {"authenticated", "active"}
+TRIAL_DAYS = 3  # free days before the first autopay charge (first subscription per phone)
 SUB_GRACE = {"pending", "halted", "cancelled", "paused"}
 
 
@@ -219,16 +220,25 @@ def subscribe(body: SubscribeIn):
     paise = store.sub_price(body.plan)
     if paise < 100:
         raise HTTPException(400, "plan_off")
-    sub = razorpay("POST", "/subscriptions", json={
+    # 3-day free trial, once per phone: autopay is set up now (Checkout), the
+    # first charge happens when the trial ends. Pro during the trial: the
+    # subscription is "authenticated".
+    trial = not store.install_had_subscription(body.install_id)
+    req = {
         "plan_id": _plan_for(body.plan, paise),
         "total_count": SUB_COUNTS[body.plan],
         "customer_notify": 1,
-        "notes": {"product": SUB_PRODUCT, "plan": body.plan, "install_id": body.install_id[:64]},
-    })
+        "notes": {"product": SUB_PRODUCT, "plan": body.plan, "install_id": body.install_id[:64],
+                  "trial": "1" if trial else "0"},
+    }
+    if trial:
+        req["start_at"] = int(time.time()) + TRIAL_DAYS * 86400
+    sub = razorpay("POST", "/subscriptions", json=req)
     return {
         "subscription_id": sub["id"],
         "plan": body.plan,
         "price_label": _rupees(paise),
+        "trial_days": TRIAL_DAYS if trial else 0,
         "key_id": _env("RAZORPAY_KEY_ID"),
     }
 
@@ -522,6 +532,93 @@ async def admin_events(request: Request, token: str):
 
     return StreamingResponse(stream(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# ---------- AI pose ideas ----------
+# The app sends one small camera frame; a vision model suggests poses for that
+# exact place. Free open models first (OpenRouter's free tier), the next one
+# when a model is busy (429); a cheap paid model only if POSE_PAID_FALLBACK=1.
+# The OpenRouter key stays here (OPENROUTER_API_KEY), never in the app.
+
+POSE_MODELS = ["nvidia/nemotron-3.5-super-vl:free", "google/gemma-4-26b-a4b-it:free",
+               "google/gemma-4-31b-it:free"]
+POSE_PAID = "google/gemini-3.1-flash-lite"
+POSE_PER_DAY = 30  # per phone
+_pose_uses: dict[str, tuple[int, int]] = {}  # install_id -> (day, count)
+_WHO = {"solo": "one person (solo)", "couple": "a couple (two people)", "group": "a group of friends (3+)"}
+_LANG = {"en": "English", "hi": "Hindi", "te": "Telugu", "ta": "Tamil", "ml": "Malayalam", "kn": "Kannada"}
+
+
+class PoseIdeasIn(BaseModel):
+    install_id: str = Field(min_length=1, max_length=64)
+    image_b64: str = Field(min_length=100, max_length=1_500_000)  # JPEG, about 768 px
+    people: str = "solo"
+    lang: str = "en"
+
+
+def _pose_prompt(people: str, lang: str) -> str:
+    return (
+        "You are a photo pose coach for a camera app in India. This image is the live camera view of "
+        f"the place where the photo will be taken. The photo is of {_WHO.get(people, _WHO['solo'])}. "
+        "Give 4 pose ideas that fit THIS exact place, its light and its props, social-media friendly and "
+        f"natural. Write the text in {_LANG.get(lang, 'English')} (simple words). Reply with JSON only: "
+        '{"scene":"short description of the place and light","ideas":[{"title":"2-5 words",'
+        '"pose":"what the person does, 1-2 short sentences","where":"where to stand",'
+        '"camera":"phone height, lens 0.6x/1x/2x, angle","x":horizontal position of the person 0.0-1.0,'
+        '"tip":"one short extra tip"}]}'
+    )
+
+
+def _parse_ideas(text: str) -> dict:
+    t = text.strip()
+    if t.startswith("```"):
+        t = t.strip("`")
+        t = t[t.find("{"):]
+    t = t[t.find("{"): t.rfind("}") + 1]
+    d = json.loads(t)
+    ideas = []
+    for i in (d.get("ideas") or [])[:5]:
+        try:
+            x = min(1.0, max(0.0, float(i.get("x", 0.5))))
+        except (TypeError, ValueError):
+            x = 0.5
+        ideas.append({k: str(i.get(k, ""))[:300] for k in ("title", "pose", "where", "camera", "tip")} | {"x": x})
+    if not ideas:
+        raise ValueError("no ideas")
+    return {"scene": str(d.get("scene", ""))[:300], "ideas": ideas}
+
+
+def openrouter(model: str, prompt: str, image_b64: str) -> str:
+    r = requests.post(
+        "https://openrouter.ai/api/v1/chat/completions",
+        headers={"Authorization": f"Bearer {_env('OPENROUTER_API_KEY')}", "X-Title": "DoKam"},
+        json={"model": model, "messages": [{"role": "user", "content": [
+            {"type": "text", "text": prompt},
+            {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + image_b64}},
+        ]}]},
+        timeout=60,
+    )
+    if r.status_code != 200:
+        raise RuntimeError(f"{model}: {r.status_code}")
+    return r.json()["choices"][0]["message"]["content"]
+
+
+@app.post("/pose/ideas")
+def pose_ideas(body: PoseIdeasIn):
+    day = int(time.time()) // 86400
+    d, n = _pose_uses.get(body.install_id, (day, 0))
+    n = n + 1 if d == day else 1
+    if n > POSE_PER_DAY:
+        raise HTTPException(429, "daily_limit")
+    _pose_uses[body.install_id] = (day, n)
+    prompt = _pose_prompt(body.people, body.lang)
+    models = POSE_MODELS + ([POSE_PAID] if os.environ.get("POSE_PAID_FALLBACK") == "1" else [])
+    for model in models:
+        try:
+            return _parse_ideas(openrouter(model, prompt, body.image_b64)) | {"model": model}
+        except Exception as e:  # busy, slow or bad JSON: the next model
+            log.warning("pose ideas: %s", e)
+    raise HTTPException(503, "busy")
 
 
 # Website (features, store links) at /. Mounted last, so the API routes above win.

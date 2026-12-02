@@ -127,6 +127,13 @@ def save_plan_id(plan: str, paise: int, pid: str) -> None:
     _set_config(f"rzp_plan_{plan}_{paise}", pid)
 
 
+def install_had_subscription(install_id: str) -> bool:
+    """True when this phone has started a subscription before (no second free trial)."""
+    if not install_id:
+        return True
+    return db().execute("SELECT 1 FROM subscriptions WHERE install_id = ? LIMIT 1", (install_id[:64],)).fetchone() is not None
+
+
 def save_subscription(sub_id: str, plan: str, install_id: str, status: str, current_end: int) -> bool:
     """Saves or updates a subscription; True when it is new or its status changed."""
     old = db().execute("SELECT status, current_end FROM subscriptions WHERE sub_id = ?", (sub_id,)).fetchone()

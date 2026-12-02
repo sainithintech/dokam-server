@@ -24,6 +24,7 @@ pytest -q
 |---|---|
 | `RAZORPAY_KEY_ID` | Razorpay Dashboard → Account & Settings → API Keys (start with **test** keys) |
 | `RAZORPAY_KEY_SECRET` | Same place. **Never put this in the app or in git.** |
+| `OPENROUTER_API_KEY` | openrouter.ai → Keys. For AI pose ideas (`POST /pose/ideas`): free open vision models first (Nemotron, Gemma 4). Set a $0 credit limit to stay free. `POSE_PAID_FALLBACK=1` adds a cheap paid model when all free ones are busy. |
 | `PRICE_PAISE` | `4900` (default, ₹49 incl. GST) |
 | `ADMIN_PASSWORD` | Admin panel password: long and random (at least 10 characters; the panel stays off without it) |
 | `DATA_DIR` | Folder for `dokam.db` (price, codes, payments). Must be a **persistent disk**: `/data` in Docker |
