@@ -14,8 +14,7 @@ import re
 from pathlib import Path
 
 HERE = Path(__file__).parent
-# In this repo legal.json sits next to the script (copied from the app).
-SRC = HERE / "legal.json" if (HERE / "legal.json").exists() else HERE.parent / "assets" / "legal" / "legal.json"
+SRC = HERE.parent / "assets" / "legal" / "legal.json"
 OUT = HERE / "static" / "legal"
 
 STYLE = """

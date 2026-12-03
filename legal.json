@@ -1,15 +1,16 @@
 {
   "business": {
     "APP": "DoKam",
-    "PRICE": "₹49",
-    "UPDATED": "30 November 2026",
+    "PRICE": "₹299",
+    "UPDATED": "3 December 2026",
     "BUSINESS_NAME": "Reach Digital",
     "ADDRESS": "Sri Ram Nagar Colony, BN Reddy Nagar Colony, Hyderabad, Telangana 500070, India",
     "CITY": "Hyderabad, Telangana",
     "SUPPORT_EMAIL": "hello@reachdigital.in",
     "GRIEVANCE_NAME": "Grievance Officer, Reach Digital",
     "GRIEVANCE_EMAIL": "hello@reachdigital.in",
-    "GSTIN": "36EFSPK0478B1ZA"
+    "GSTIN": "36EFSPK0478B1ZA",
+    "PRICE_MONTH": "₹249 a month"
   },
   "pages": [
     {
@@ -25,14 +26,14 @@
         {
           "h": "What the app does",
           "p": [
-            "{{APP}} records video with your phone's camera and makes a vertical 9:16 copy and a wide 16:9 copy of each recording on your phone. It also offers photos, a teleprompter and related camera tools.",
-            "The app is distributed directly by {{BUSINESS_NAME}} as an Android app (APK). Download it only from our official website or links we share."
+            "{{APP}} records video with your phone's camera and makes a vertical 9:16 copy and a wide 16:9 copy of each recording on your phone. It also offers photos, a teleprompter, a pose guide with example poses shown over the camera, AI pose ideas and related camera tools.",
+            "The app is available on Google Play and, for Android, directly from {{BUSINESS_NAME}} as an app file (APK). Download it only from Google Play, our official website or links we share."
           ]
         },
         {
           "h": "Your videos belong to you",
           "p": [
-            "You own everything you record. We do not receive, store or claim any rights to your videos, photos, audio or teleprompter scripts. They stay on your phone unless you choose to share them."
+            "You own everything you record. We do not store or claim any rights to your videos, photos, audio or teleprompter scripts. They stay on your phone unless you choose to share them. The only exception is AI pose ideas, described in the Privacy Policy: when you tap it, one small still picture of the camera view is sent to suggest poses, and it is not kept."
           ]
         },
         {
@@ -49,8 +50,8 @@
         {
           "h": "DoKam Pro",
           "p": [
-            "DoKam Pro is a one-time purchase of {{PRICE}} (including GST) that unlocks Pro features in the app. It is not a subscription and does not renew. Prices may change for future buyers; this does not affect a purchase already made.",
-            "Payments are processed by Razorpay (UPI, cards, net banking and wallets) under Razorpay's terms. Refunds follow our Refund & Cancellation Policy."
+            "The basic camera is free. DoKam Pro unlocks all other features. It is sold as a monthly subscription ({{PRICE_MONTH}}) that renews automatically until you cancel, or, where offered, as a one-time lifetime purchase ({{PRICE}}). Prices include GST (₹299 lifetime = ₹246 + ₹53 GST) and may differ by store, offer or region; the price is always shown before you pay. A new subscriber gets a 3-day free trial: the autopay is set up at the start and the first charge happens when the trial ends, unless you cancel before then.",
+            "On Google Play, Google processes the payment, the trial and the renewals under its terms, and you cancel in Google Play (Payments and subscriptions). In the app downloaded from our website, Razorpay processes payments and autopay (UPI, cards, net banking and wallets) under Razorpay's terms, and you can cancel the autopay in your UPI app or bank. Refunds follow our Refund & Cancellation Policy."
           ]
         },
         {
@@ -98,27 +99,52 @@
       "sections": [
         {
           "p": [
-            "This policy explains what data {{APP}} uses and why. It follows India's Digital Personal Data Protection Act, 2023. In short: your videos never leave your phone, there is no account, and we do not sell or share your data for advertising."
+            "This policy explains what data {{APP}} uses and why. It follows India's Digital Personal Data Protection Act, 2023. In short: your videos never leave your phone, there is no account, and we do not sell your data. Ads are shown only when you choose to watch one to unlock Pro for a while. The only picture that ever leaves the phone is the one you choose to send for AI pose ideas."
           ]
         },
         {
           "h": "Data that stays on your phone",
           "list": [
-            "Camera and microphone: used only while the camera screen is open, to show the preview and record. Nothing is streamed or uploaded.",
+            "Camera and microphone: used only while the camera screen is open, to show the preview and record. Nothing is streamed or uploaded (except the single picture for AI pose ideas, below).",
             "Videos and photos: processed on your phone and saved to your gallery (album \"DoKam\").",
             "Teleprompter script and settings (language, quality, frame rate and so on): stored only in the app's storage on your phone.",
             "Free storage: read on your phone to estimate recording time left."
           ]
         },
         {
-          "h": "Data used for payments",
+          "h": "AI pose ideas (only when you tap it)",
           "p": [
-            "Only if you buy DoKam Pro:"
+            "When you tap AI pose ideas, the app takes one small still picture of what the camera sees (about 768 pixels) and sends it, with the number of people you chose, your app language and a random install ID, to our server. Our server passes the picture to an AI vision model run by OpenRouter and its model providers, which return pose suggestions for that place."
           ],
           "list": [
-            "Razorpay processes the payment and collects your payment details (UPI ID, card, bank or wallet, and the phone number or email you enter at checkout) under its own privacy policy.",
-            "Our payments server receives the Razorpay order and payment IDs, the amount, the payment status and a random install ID created by the app. We never see your card number, UPI PIN or bank password.",
+            "The picture is used only to make the suggestions. We do not save it on our server, and it is not used to identify anyone or for advertising.",
+            "OpenRouter and the model providers process it under their own privacy policies; some free models may keep requests to improve their service. Do not use AI pose ideas if you do not want a picture of your surroundings or of people in front of the camera to be processed this way.",
+            "The install ID is used only to limit how many ideas each phone can ask for in a day.",
+            "Nothing is sent unless you tap AI pose ideas. Every other feature, including the pose guide, works on your phone."
+          ]
+        },
+        {
+          "h": "Data used for payments",
+          "p": [
+            "Only if you buy DoKam Pro or start its free trial:"
+          ],
+          "list": [
+            "If you installed DoKam from Google Play or the App Store, Google or Apple processes the payment, the free trial and the auto-renewal (autopay) under their own privacy policies. We receive only what the store tells the app: which Pro plan this account owns, and whether it is active or in its trial. We never see your name, email, card, UPI or bank details.",
+            "If you installed DoKam directly from our website, Razorpay processes the payment and the autopay mandate, and collects your payment details (UPI ID, card, bank or wallet, and the phone number or email you enter at checkout) under its own privacy policy. Our payments server receives the Razorpay order, subscription and payment IDs, the amount, the payment status and a random install ID created by the app. We never see your card number, UPI PIN or bank password.",
+            "You can cancel the autopay at any time: in Google Play (Payments and subscriptions), in your iPhone's Settings (Subscriptions), or in your UPI app or bank for Razorpay. Cancelling during the free trial means you are not charged.",
             "No other company receives your purchase details."
+          ]
+        },
+        {
+          "h": "Ads (only when you tap Watch an ad)",
+          "p": [
+            "On the Pro screen you can watch a short video ad to use Pro for 15 minutes, up to 2 times a day. The ad is shown by Google AdMob. Nothing about ads runs until you tap Watch an ad."
+          ],
+          "list": [
+            "When you tap it, Google AdMob receives your phone's advertising ID, IP address and basic device information (model, Android version, language) to show the ad, count it and prevent fraud, under Google's privacy policy (policies.google.com/privacy). It may use the advertising ID to personalise ads.",
+            "You can reset the advertising ID or turn off personalised ads in your phone's Settings (Google, Ads).",
+            "We do not send your photos, videos or any other data from the app to AdMob.",
+            "If you never tap Watch an ad, no ad SDK request is made."
           ]
         },
         {
@@ -127,7 +153,7 @@
             "No name, phone number, email or login.",
             "No location or GPS.",
             "No contacts, messages or files other than the videos and photos DoKam itself saves.",
-            "No advertising or tracking SDKs, and no selling of data."
+            "No tracking or analytics SDKs, and no selling of data. The only ad SDK (Google AdMob) runs only when you tap Watch an ad."
           ]
         },
         {
@@ -175,8 +201,8 @@
         {
           "h": "On-device by design",
           "list": [
-            "Recording, cutting the Reel and YouTube versions, photos and the teleprompter all run on your phone. There is no cloud upload and no server copy of your videos.",
-            "The app works offline. Internet is used only for payments."
+            "Recording, cutting the Reel and YouTube versions, photos, the pose guide and the teleprompter all run on your phone. There is no cloud upload and no server copy of your videos.",
+            "The app works offline. Internet is used only for payments and, when you tap it, AI pose ideas."
           ]
         },
         {
@@ -185,7 +211,7 @@
             "Camera: to record video and take photos.",
             "Microphone: to record sound with your video.",
             "Photos / media: to save your Reel, YouTube video and photos to your gallery.",
-            "Internet: only for buying or restoring DoKam Pro."
+            "Internet: only for buying, restoring or checking DoKam Pro, and for AI pose ideas when you tap it."
           ]
         },
         {
@@ -220,8 +246,8 @@
       "sections": [
         {
           "p": [
-            "DoKam Pro is a one-time digital purchase of {{PRICE}} (including GST), paid through Razorpay. It is not a subscription, so there is nothing to cancel and no renewal charge.",
-            "Prices include GST. Reach Digital's GSTIN is {{GSTIN}}; your Razorpay receipt is your proof of purchase."
+            "DoKam Pro is a monthly subscription that renews automatically, or, where offered, a one-time lifetime purchase. New subscribers get a 3-day free trial: cancel before it ends and you are not charged. You can cancel the subscription at any time; Pro then stays on until the end of the period you have paid for, and you are not charged again. To cancel: on Google Play, open Google Play > Payments and subscriptions > Subscriptions > DoKam; for the app downloaded from our website, cancel the autopay mandate in your UPI app or bank, or email us.",
+            "Prices include GST. Reach Digital's GSTIN is {{GSTIN}}. Purchases made on Google Play are refunded under Google Play's refund policy (you can request one at play.google.com); for those, your Google Play receipt is your proof of purchase. For purchases made through Razorpay, your Razorpay receipt is your proof of purchase."
           ]
         },
         {
@@ -253,20 +279,20 @@
       "sections": [
         {
           "p": [
-            "{{APP}} sells only a digital product: DoKam Pro, a one-time {{PRICE}} unlock inside the app. Nothing is shipped."
+            "{{APP}} sells only a digital product: DoKam Pro, a subscription (with a 3-day free trial) or a one-time lifetime unlock inside the app. Nothing is shipped."
           ]
         },
         {
           "h": "How it is delivered",
           "list": [
-            "Pro unlocks in the app immediately after Razorpay confirms your payment, usually within a few seconds.",
-            "If Pro does not unlock within 30 minutes of a successful payment, open the Pro screen and tap Restore purchase, then enter the payment ID from your Razorpay receipt. Or email {{SUPPORT_EMAIL}} with the payment ID."
+            "Pro unlocks in the app immediately after Google Play or Razorpay confirms your purchase or free trial, usually within a few seconds.",
+            "If Pro does not unlock within 30 minutes, open the Pro screen and tap Restore purchase (Google Play restores it automatically for the same Google account). For Razorpay, enter the payment ID from your receipt. Or email {{SUPPORT_EMAIL}} with the order or payment ID."
           ]
         },
         {
           "h": "New phone or reinstall",
           "p": [
-            "Open the Pro screen, tap Restore purchase and enter the payment ID (starts with pay_) from your Razorpay receipt."
+            "Open the Pro screen and tap Restore purchase. On Google Play, sign in with the same Google account. For Razorpay, enter the payment ID (starts with pay_) from your Razorpay receipt."
           ]
         }
       ]
@@ -345,19 +371,19 @@
         {
           "h": "I paid but Pro is not unlocked",
           "p": [
-            "Open the Pro screen, tap Restore purchase and enter the payment ID (starts with pay_) from your Razorpay receipt. Still stuck? Email {{SUPPORT_EMAIL}} with the payment ID."
+            "Open the Pro screen and tap Restore purchase. On Google Play, use the same Google account you paid with. For Razorpay, enter the payment ID (starts with pay_) from your receipt. Still stuck? Email {{SUPPORT_EMAIL}} with the order or payment ID."
           ]
         },
         {
           "h": "Does DoKam upload my videos?",
           "p": [
-            "No. Everything is processed on your phone. See Data & Security."
+            "No. Everything is processed on your phone. The only exception is AI pose ideas: when you tap it, one small picture of the camera view is sent to suggest poses and is not kept. See the Privacy Policy."
           ]
         },
         {
           "h": "How do I update DoKam?",
           "p": [
-            "DoKam is downloaded directly from Reach Digital, not from the Play Store. Download the latest version from our official link and install it over the old one; your settings and Pro stay."
+            "If you installed DoKam from Google Play, it updates from Google Play. If you downloaded it from our website, download the latest version from our official link and install it over the old one; your settings and Pro stay."
           ]
         }
       ]

@@ -27,7 +27,7 @@ Environment:
   RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET   Razorpay API keys (Dashboard → API Keys)
   ADMIN_PASSWORD                         admin panel password (long and random)
   DATA_DIR                               where dokam.db lives (a persistent disk)
-  PRICE_PAISE                            starting price until set in the panel (4900 = ₹49)
+  PRICE_PAISE                            starting price until set in the panel (29900 = ₹299)
   RAZORPAY_WEBHOOK_SECRET                webhook secret (Dashboard → Webhooks), optional
 """
 

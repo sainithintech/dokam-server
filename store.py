@@ -80,7 +80,7 @@ def log(event: str, **detail) -> None:
 
 def price_paise() -> int:
     row = db().execute("SELECT value FROM config WHERE key = 'price_paise'").fetchone()
-    return int(row["value"]) if row else int(os.environ.get("PRICE_PAISE", "4900"))
+    return int(row["value"]) if row else int(os.environ.get("PRICE_PAISE", "29900"))
 
 
 def set_price(paise: int) -> None:
